@@ -2,7 +2,7 @@
 
 ROS 2 Humble · Ignition Gazebo Fortress · SLAM Toolbox · Nav2 · Whisper tiếng Việt · MediaPipe · phản hồi tiếng Việt cục bộ.
 
-**Lệnh giọng nói hoặc 1/2/3 ngón → điều hướng → thông báo “Đã đến …” → tự hoàn thành.** Không xác nhận trước khi xuất phát hoặc sau khi đến. Ngón cái, câu “Xác nhận” và nút **XÁC NHẬN LƯU** chỉ dùng khi lưu bản đồ, địa điểm hoặc thay đổi tên gọi.
+**Lệnh giọng nói cử chỉ → điều hướng → thông báo “Đã đến …” → tự hoàn thành.** Không xác nhận trước khi xuất phát hoặc sau khi đến. Ngón cái, câu “Xác nhận” và nút **XÁC NHẬN LƯU** chỉ dùng khi lưu bản đồ, địa điểm hoặc thay đổi tên gọi.
 
 ## Cài và chạy sau khi clone
 
