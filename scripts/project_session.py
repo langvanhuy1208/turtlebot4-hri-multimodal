@@ -37,6 +37,7 @@ class Session(Node):
         self.tf=Buffer();self.listener=TransformListener(self.tf,self)
         self.phase='starting';self.map=None;self.amcl=None;self.odom=None;self.mode=None;self.saved=None;self.hri_configuration=None
         self.checkpoint_due=False;self.checkpoint_signature=None;self.hri_state=None;self.catalog_switch=None
+        self.scan_stopped=False;self.restart_mode=None;self.resetting_scan=False
         self.map_pub=self.create_publisher(String,'hri/status',10)
         self.control=self.create_publisher(String,'mapping/control',10)
         self.mode_pub=self.create_publisher(String,'mapping/mode',QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL))
@@ -47,6 +48,7 @@ class Session(Node):
         self.create_subscription(String,'mapping/mode',self.mapping_mode,QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.create_subscription(String,'hri/catalog',lambda m:setattr(self,'hri_configuration',json.loads(m.data)),QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.create_subscription(String,'mapping/status',self.mapping_status,20)
+        self.create_subscription(String,'mapping/request',self.mapping_request,20)
         self.create_subscription(String,'hri/status',self.status,20)
         self.report=dict(mode=args.mode,scene=args.scene,namespace=ns,phases=[])
 
@@ -75,11 +77,48 @@ class Session(Node):
         if self.phase=='mapping' and self.mode in ('auto','manual') and msg.data=='stop':self.checkpoint_due=True
         self.mode=msg.data
 
+    def mapping_request(self,msg):
+        if self.phase!='mapping' or msg.data not in ('auto','manual','stop'):return
+        if msg.data=='stop':
+            self.scan_stopped=True;self.restart_mode=None
+            self.control.publish(String(data='stop'))
+        elif self.scan_stopped:
+            self.restart_mode=msg.data
+            self.control.publish(String(data='stop'))
+            self.publish('scan_reset_wait','Đang chờ robot đứng yên để quét bản đồ mới từ đầu.')
+        else:self.control.publish(String(data=msg.data))
+
     def mapping_status(self,msg):
         try:
             if self.phase=='mapping' and json.loads(msg.data)['state'] in ('exploration_finished','limit_reached'):
-                self.checkpoint_due=True;self.control.publish(String(data='stop'))
+                self.scan_stopped=True;self.checkpoint_due=True;self.control.publish(String(data='stop'))
         except (ValueError,KeyError):pass
+
+    def maybe_restart_scan(self):
+        if self.phase!='mapping' or self.resetting_scan or not self.restart_mode or self.saved:return
+        if self.mode!='stop' or not self.stationary():return
+        if self.hri_state in ('awaiting_save_confirmation','saving'):return
+        self.resetting_scan=True
+        try:
+            self.publish('scan_resetting','Đang khởi tạo lại SLAM và xóa dữ liệu quét của phiên hiện tại; map đã lưu không thay đổi.')
+            self.mode_pub.publish(String(data='stop'))
+            self.stop('explorer');self.stop('nav');self.stop('slam')
+            self.map=None;self.checkpoint_due=False;self.checkpoint_signature=None
+            start_ns=self.get_clock().now().nanoseconds
+            self.component('slam','slam');self.component('nav','nav');self.component('explorer','explorer')
+            def fresh_map():
+                if self.map is None:return False
+                stamp=rclpy.time.Time.from_msg(self.map.header.stamp).nanoseconds
+                return stamp>=start_ns and self.tf.can_transform('map','base_link',rclpy.time.Time())
+            self.wait(fresh_map,120)
+            self.wait(lambda:self.control.get_subscription_count()>0,20)
+            selected=self.restart_mode
+            self.restart_mode=None
+            if selected:
+                self.scan_stopped=False;self.control.publish(String(data=selected))
+                self.publish('scan_restarted','Đã bắt đầu map SLAM mới từ vị trí hiện tại.')
+            else:self.publish('scan_reset_stopped','Đã tạo map mới; robot tiếp tục dừng theo yêu cầu.')
+        finally:self.resetting_scan=False
 
     def maybe_checkpoint(self):
         if self.phase!='mapping' or not self.checkpoint_due or self.saved or self.mode!='stop' or not self.stationary():return
@@ -143,8 +182,9 @@ class Session(Node):
         end=time.monotonic()+timeout if timeout else float('inf')
         while rclpy.ok() and not predicate():
             rclpy.spin_once(self,timeout_sec=.05)
-            self.maybe_checkpoint()
+            if self.args.auto_recovery:self.maybe_checkpoint()
             self.maybe_switch_catalog()
+            self.maybe_restart_scan()
             for key in ('world','slam','nav','hri'):
                 if key in self.children and self.children[key].poll() is not None:raise RuntimeError(key+' stopped; see '+str(self.runtime/(key+'.log')))
             if time.monotonic()>end:raise TimeoutError('Session '+self.phase+' timed out; logs: '+str(self.runtime))
@@ -200,10 +240,9 @@ class Session(Node):
         self.component('slam','slam');self.component('nav','nav');self.component('explorer','explorer')
         self.wait(lambda:self.map is not None and self.tf.can_transform('map','base_link',rclpy.time.Time()),120)
         bootstrap=self.runtime/'bootstrap';bootstrap.mkdir()
-        command=['ros2','run','nav2_map_server','map_saver_cli','-f',str(bootstrap/'map'),'--ros-args','-r','__ns:=/'+self.args.namespace.strip('/'),'-p','use_sim_time:='+str(self.args.mode=='sim').lower()]
-        result=subprocess.run(command,capture_output=True,text=True,timeout=30)
-        if result.returncode:raise RuntimeError('Bootstrap map save failed: '+result.stderr[-600:])
-        create_catalog(bootstrap/'map.yaml',bootstrap/'destinations.yaml')
+        m=self.map
+        storage.write_grid(bootstrap,np.asarray(m.data).reshape(m.info.height,m.info.width),m.info.resolution,
+            (m.info.origin.position.x,m.info.origin.position.y,yaw(m.info.origin.orientation)))
         self.component('hri','hri',catalog=str(bootstrap/'destinations.yaml'),mapping_session='true')
         self.component('feedback','feedback')
         if not self.args.no_ui:
@@ -251,9 +290,12 @@ class Session(Node):
         self.wait(lambda:False)
 
     def close(self):
-        self.control.publish(String(data='stop'));self.mode_pub.publish(String(data='stop'))
-        for key in list(self.children)[::-1]:self.stop(key)
-        for f in self.files:f.close()
+        try:
+            if rclpy.ok():
+                self.control.publish(String(data='stop'));self.mode_pub.publish(String(data='stop'))
+        finally:
+            for key in list(self.children)[::-1]:self.stop(key)
+            for f in self.files:f.close()
 
 
 def main():
@@ -261,6 +303,7 @@ def main():
     parser.add_argument('--scene',choices=['maze','lab'],default='maze');parser.add_argument('--profile',default=str(ROOT/'config/profiles/robot.yaml'))
     parser.add_argument('--catalog',type=Path)
     parser.add_argument('--new-scan',action='store_true')
+    parser.add_argument('--auto-recovery',action='store_true',help='Opt in to saving recovery snapshots when mapping stops')
     parser.add_argument('--auto',action='store_true');parser.add_argument('--no-ui',action='store_true');parser.add_argument('--no-gazebo-gui',action='store_true')
     args=parser.parse_args();args.namespace=''
     if args.mode=='sim':

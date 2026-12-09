@@ -22,7 +22,7 @@ def setup(context):
     nav=Path(get_package_share_directory('turtlebot4_navigation'))
     actions=[]
     # Existing HRI interfaces are explicitly remapped as a group, including absolute legacy names.
-    names=['robot_description','plan','local_plan','local_costmap/costmap','global_costmap/costmap','goal_pose','clicked_point','hri/catalog','hri/selected_point','session/control','hri/voice','hri/status','hri/decision','hri/safety','hri/speech_active','hri/camera_enabled','hri/microphone_enabled','hri/listening_state','detected_gesture','semantic_regions','voice_nav/route','voice_nav/transcript','perception/people','mapping/control','mapping/mode','map','odom','initialpose','amcl_pose','cmd_vel','cmd_vel_requested','cmd_vel_manual','scan','scan_nav','tf','tf_static','joy','hmi/buttons']
+    names=['robot_description','plan','local_plan','local_costmap/costmap','global_costmap/costmap','goal_pose','clicked_point','hri/catalog','hri/selected_point','session/control','hri/voice','hri/status','hri/decision','hri/safety','hri/camera_enabled','hri/microphone_enabled','hri/listening_state','detected_gesture','semantic_regions','voice_nav/route','voice_nav/transcript','perception/people','mapping/control','mapping/mode','map','odom','initialpose','amcl_pose','cmd_vel','cmd_vel_requested','cmd_vel_manual','scan','scan_nav','tf','tf_static','joy','hmi/buttons']
     if ns:actions.extend(SetRemap('/'+name,'/'+ns+'/'+name) for name in names)
     actions.append(PushRosNamespace(ns))
     # Nav2's launch applies the namespace as the parameter root; avoid double PushRosNamespace.
@@ -44,6 +44,7 @@ def setup(context):
     project=Path(__file__).resolve().parents[1]
     actions.extend([
         Node(package='tb4_cuoiky',executable='hri_panel.py',condition=IfCondition(LaunchConfiguration('start_ui'))),
+        Node(executable='/usr/bin/python3',arguments=[str(project/'scripts/robot_camera_view.py')],condition=IfCondition(LaunchConfiguration('start_ui'))),
         Node(executable=str(project/'.venv-gesture/bin/python'),arguments=[str(project/'scripts/gesture_recognition_node.py')],
              parameters=[dict(model_path=str(share/'models/gesture_recognizer.task'),camera_index=0,hri_mode=True)],condition=IfCondition(LaunchConfiguration('start_ui'))),
         Node(package='rviz2',executable='rviz2',arguments=['-d',str(share/'config/nav_voice.rviz')],parameters=[dict(use_sim_time=clock)],condition=IfCondition(LaunchConfiguration('start_ui'))),

@@ -32,6 +32,7 @@ def generate_launch_description():
         DeclareLaunchArgument('namespace', default_value=''),
         DeclareLaunchArgument('gesture_sensors', default_value='false'),
         DeclareLaunchArgument('sensor_render_engine', default_value='ogre'),
+        DeclareLaunchArgument('sim_camera_mode', default_value='none'),
         Node(
             package='robot_state_publisher', executable='robot_state_publisher',
             name='robot_state_publisher', namespace=LaunchConfiguration('namespace'),
@@ -42,7 +43,8 @@ def generate_launch_description():
                     "python3 '", PathJoinSubstitution([
                         package_share, 'scripts', 'gesture_robot_description.py']),
                     "' '", xacro_file, "' --namespace=", LaunchConfiguration('namespace'),
-                    ' --render-engine=', LaunchConfiguration('sensor_render_engine')]),
+                    ' --render-engine=', LaunchConfiguration('sensor_render_engine'),
+                    ' --camera-mode=', LaunchConfiguration('sim_camera_mode')]),
             }],
             remappings=[('robot_description', '/robot_description'),
                         ('/tf', '/tf'), ('/tf_static', '/tf_static')],

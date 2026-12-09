@@ -14,6 +14,7 @@ from tkinter import ttk
 import rclpy
 from std_msgs.msg import String,Bool
 from geometry_msgs.msg import Twist
+from nav2_msgs.msg import SpeedLimit
 from rclpy.qos import QoSProfile,DurabilityPolicy
 
 
@@ -22,15 +23,22 @@ def main():
     node=rclpy.create_node('lab_hri_panel')
     decision_pub=node.create_publisher(String,'/hri/decision',10)
     listening_pub=node.create_publisher(String,'/hri/listening_state',10)
-    mapping_pub=node.create_publisher(String,'/mapping/control',10)
+    node.declare_parameter('mapping_control_topic','/mapping/control')
+    mapping_pub=node.create_publisher(String,node.get_parameter('mapping_control_topic').value,10)
     voice_pub=node.create_publisher(String,'/hri/voice',10)
     session_pub=node.create_publisher(String,'/session/control',10)
     manual_pub=node.create_publisher(Twist,'/cmd_vel_manual',10)
+    speed_pub=node.create_publisher(SpeedLimit,'speed_limit',10)
+    default_linear_speed=node.declare_parameter('initial_linear_speed',.08).value
+    default_turn_speed=node.declare_parameter('initial_turn_speed',.3).value
+    start_on_places=node.declare_parameter('start_on_places',False).value
     transcript_pub=node.create_publisher(String,'/voice_nav/transcript',10)
     root=tk.Tk();root.title('TurtleBot 4 — Giọng nói và xác nhận');root.geometry('900x'+str(min(760,root.winfo_screenheight()-80)))
     notebook=ttk.Notebook(root);notebook.pack(fill='both',expand=True)
     control_tab=ttk.Frame(notebook);map_tab=ttk.Frame(notebook)
     notebook.add(control_tab,text='ĐIỀU KHIỂN');notebook.add(map_tab,text='MAP VÀ ĐỊA ĐIỂM')
+    if start_on_places:
+        notebook.select(map_tab)
     canvas=tk.Canvas(control_tab,highlightthickness=0)
     scroll=ttk.Scrollbar(control_tab,orient='vertical',command=canvas.yview)
     scroll.pack(side='right',fill='y');canvas.pack(side='left',fill='both',expand=True)
@@ -43,19 +51,12 @@ def main():
     runtime=Path('/tmp')/f'tb4_cuoiky_runtime_{os.getuid()}'
     runtime.mkdir(exist_ok=True)
     panel_pid=runtime/'panel.pid';panel_pid.write_text(str(os.getpid()))
-    current={'request_id':None,'worker':None,'enabled':False,'generation':0,'closed':False,'speaking':False,'speech_intervals':[],'camera_enabled':os.environ.get('TB4_AUTO_CAMERA','1')=='1','needs_answer':False,'mode':'stop','mapping_session':True}
+    current={'request_id':None,'worker':None,'enabled':False,'generation':0,'closed':False,'camera_enabled':os.environ.get('TB4_AUTO_CAMERA','1')=='1','needs_answer':False,'mode':'stop','mapping_session':True}
     messages=queue.Queue()
     status=tk.StringVar(value='Đang chờ lệnh từ người dùng')
     destination=tk.StringVar(value='Sẵn sàng nhận lệnh giọng nói hoặc cử chỉ')
     noisy=tk.BooleanVar(value=False)
     ttk.Checkbutton(body,text='Phòng ồn / nhiều người: gọi “Robot” trước mỗi câu lệnh',variable=noisy).pack()
-    def speech_state(m):
-        current['speaking']=m.data
-        now=time.time()
-        if m.data:current['speech_intervals'].append([now,float('inf')])
-        elif current['speech_intervals']:current['speech_intervals'][-1][1]=now+.5
-        current['speech_intervals']=current['speech_intervals'][-12:]
-    node.create_subscription(Bool,'/hri/speech_active',speech_state,10)
     recording=tk.StringVar(value='Đang chuẩn bị chế độ nói trực tiếp…' if os.environ.get('TB4_AUTO_MIC','1')=='1' else 'Micro đã tạm dừng')
     transcript=tk.StringVar(value='Văn bản nhận dạng sẽ xuất hiện tại đây')
     ttk.Label(body,text='TurtleBot 4 · Tương tác người–robot',font=('',18)).pack(pady=6)
@@ -104,13 +105,13 @@ def main():
     def toggle_camera():
         current['camera_enabled']=not current['camera_enabled']
         camera_pub.publish(Bool(data=current['camera_enabled']))
-        camera_button.config(text='TẠM DỪNG CAMERA' if current['camera_enabled'] else 'BẬT CAMERA')
-    camera_button=ttk.Button(body,text='TẠM DỪNG CAMERA',command=toggle_camera)
+        camera_button.config(text='TẠM DỪNG WEBCAM CỬ CHỈ' if current['camera_enabled'] else 'BẬT WEBCAM CỬ CHỈ')
+    camera_button=ttk.Button(body,text='TẠM DỪNG WEBCAM CỬ CHỈ',command=toggle_camera)
     camera_button.pack(pady=3)
-    if not current['camera_enabled']:camera_button.config(text='BẬT CAMERA')
+    if not current['camera_enabled']:camera_button.config(text='BẬT WEBCAM CỬ CHỈ')
     def camera_state(m):
         current['camera_enabled']=m.data
-        camera_button.config(text='TẠM DỪNG CAMERA' if m.data else 'BẬT CAMERA')
+        camera_button.config(text='TẠM DỪNG WEBCAM CỬ CHỈ' if m.data else 'BẬT WEBCAM CỬ CHỈ')
     node.create_subscription(Bool,'/hri/camera_enabled',camera_state,10)
     node.create_subscription(Bool,'/hri/microphone_enabled',lambda m:start_listening() if m.data else stop_listening(),10)
     entry=ttk.Entry(body,width=65)
@@ -140,19 +141,32 @@ def main():
     ttk.Button(body,text='DỪNG / HỦY HÀNH TRÌNH',command=lambda:decision('stop')).pack(pady=4)
 
     drive={'vx':0.,'wz':0.,'until':0.,'mouse':False}
+    linear_speed=tk.DoubleVar(value=default_linear_speed)
+    turn_speed=tk.DoubleVar(value=default_turn_speed)
+    speed_group=ttk.LabelFrame(body,text='Tốc độ tối đa (áp dụng điều hướng và lái tay)')
+    speed_group.pack(fill='x',padx=22,pady=4)
+    tk.Scale(speed_group,label='Tiến/lùi (m/s)',variable=linear_speed,from_=.03,to=.26,
+             resolution=.01,orient='horizontal',length=240).pack(side='left',padx=10)
+    tk.Scale(speed_group,label='Xoay tay (rad/s)',variable=turn_speed,from_=.1,to=.8,
+             resolution=.05,orient='horizontal',length=200).pack(side='left',padx=10)
+    ttk.Label(speed_group,text='Chế độ chỉ LiDAR có thể giới hạn tốc độ thấp hơn.',wraplength=200).pack(side='left',padx=5)
+    last_speed_publish=0.
+    def publish_speed():
+        msg=SpeedLimit();msg.header.stamp=node.get_clock().now().to_msg();msg.percentage=False
+        msg.speed_limit=float(linear_speed.get());speed_pub.publish(msg)
     def stop_drive(event=None):drive.update(vx=0.,wz=0.,until=0.,mouse=False)
     def press_drive(vx,wz,mouse=False):
         if current['mode']!='manual':return
         drive.update(vx=vx,wz=wz,until=time.monotonic()+.35,mouse=mouse)
     teleop=ttk.LabelFrame(body,text='Điều khiển tay: chọn THỦ CÔNG, giữ nút hoặc W/A/S/D')
     teleop.pack(pady=5)
-    for label,vx,wz in [('← A',0.,.4),('↑ W',.12,0.),('↓ S',-.12,0.),('D →',0.,-.4)]:
+    for label,vx,wz in [('← A',0.,1.),('↑ W',1.,0.),('↓ S',-1.,0.),('D →',0.,-1.)]:
         b=ttk.Button(teleop,text=label);b.pack(side='left',padx=4,pady=4)
-        b.bind('<ButtonPress-1>',lambda e,v=vx,w=wz:press_drive(v,w,True))
+        b.bind('<ButtonPress-1>',lambda e,v=vx,w=wz:press_drive(v*linear_speed.get(),w*turn_speed.get(),True))
         b.bind('<ButtonRelease-1>',stop_drive);b.bind('<Leave>',stop_drive)
     def key_press(event):
         if event.widget.winfo_class() in ('Entry','TEntry','TCombobox','Text'):return
-        v,w={'w':(.12,0.),'s':(-.12,0.),'a':(0.,.4),'d':(0.,-.4)}.get(event.keysym.lower(),(0.,0.))
+        v,w={'w':(linear_speed.get(),0.),'s':(-linear_speed.get(),0.),'a':(0.,turn_speed.get()),'d':(0.,-turn_speed.get())}.get(event.keysym.lower(),(0.,0.))
         press_drive(v,w)
     root.bind('<KeyPress>',key_press);root.bind('<KeyRelease>',stop_drive);root.bind('<FocusOut>',stop_drive)
     mode_text=tk.StringVar(value='Chế độ: chờ phiên làm việc')
@@ -182,10 +196,15 @@ def main():
     ttk.Label(map_tab,textvariable=map_prompt,wraplength=820).pack(pady=8)
     map_confirm=ttk.Button(map_tab,text='XÁC NHẬN LƯU',state='disabled',command=lambda:decision('confirm_save'));map_confirm.pack(pady=4)
     choices=ttk.Combobox(map_tab,state='readonly',width=55);choices.pack(pady=10)
-    go_place=ttk.Button(map_tab,text='ĐI ĐẾN ĐỊA ĐIỂM ĐÃ CHỌN',state='disabled',command=lambda:voice_pub.publish(String(data='Đi đến '+choices.get())))
-    go_place.pack(pady=5)
-    delete_place=ttk.Button(map_tab,text='XÓA ĐỊA ĐIỂM ĐÃ CHỌN',state='disabled',command=lambda:voice_pub.publish(String(data='Xóa địa điểm '+choices.get())))
-    delete_place.pack(pady=6)
+    saved_actions=ttk.Frame(map_tab);saved_actions.pack(pady=6)
+    go_place=ttk.Button(saved_actions,text='ĐI ĐẾN ĐỊA ĐIỂM ĐÃ CHỌN',state='disabled',command=lambda:voice_pub.publish(String(data='Đi đến '+choices.get())))
+    go_place.pack(side='left',padx=5)
+    move_place=ttk.Button(saved_actions,text='DỜI ĐỊA ĐIỂM ĐÃ CHỌN',state='disabled',
+                          command=lambda:decision_pub.publish(String(data=json.dumps(
+                              dict(action='prepare_move_place',name=choices.get())))))
+    move_place.pack(side='left',padx=5)
+    delete_place=ttk.Button(saved_actions,text='XÓA ĐỊA ĐIỂM ĐÃ CHỌN',state='disabled',command=lambda:voice_pub.publish(String(data='Xóa địa điểm '+choices.get())))
+    delete_place.pack(side='left',padx=5)
     def on_catalog(m):
         try:
             d=json.loads(m.data);current['mapping_session']=d['mapping_session']
@@ -195,7 +214,8 @@ def main():
             elif not names:choices.set('')
             enabled='normal' if not d['mapping_session'] and d.get('ready_to_save',False) else 'disabled'
             current_place.config(state=enabled);selected_place.config(state=enabled)
-            go_place.config(state=enabled if names else 'disabled');delete_place.config(state=enabled if names else 'disabled')
+            for button in (go_place,move_place,delete_place):
+                button.config(state=enabled if names else 'disabled')
             mode_buttons['auto'].config(state='normal' if d['mapping_session'] else 'disabled')
             mode_buttons['stop'].config(state='normal' if d['mapping_session'] else 'disabled')
         except (ValueError,KeyError):pass
@@ -239,13 +259,26 @@ def main():
     safety_text=tk.StringVar(value='Đang chờ cảm biến an toàn')
     ttk.Label(body,textvariable=safety_text).pack(pady=5)
     def safety_update(m):
-        d=json.loads(m.data);safety_text.set('An toàn: '+d.get('state',''))
+        d=json.loads(m.data);state=d.get('state','')
+        reason={'sensor_stale':'Thiếu hoặc trễ dữ liệu cảm biến',
+                'obstacle_stop':'Dừng: vật quá gần LiDAR',
+                'person_stop':'Dừng: có người quá gần',
+                'waiting_clear':'Đang chờ vùng an toàn ổn định',
+                'command_stale':'Sẵn sàng; đang chờ lệnh',
+                'person_warning':'Cảnh báo có người', 'clear':'Sẵn sàng'}
+        suffix=' · CHỈ LIDAR' if d.get('lidar_only') else ''
+        if d.get('nearest_obstacle_m') is not None:suffix+=f" · Vật gần nhất {d['nearest_obstacle_m']:.2f} m"
+        if d.get('nearest_person_m') is not None:suffix+=f" · Người gần nhất {d['nearest_person_m']:.2f} m"
+        safety_text.set('An toàn: '+reason.get(state,state)+suffix)
     node.create_subscription(String,'/hri/safety',safety_update,10)
 
     def poll():
+        nonlocal last_speed_publish
         if not rclpy.ok():
             current['closed']=True;stop_listening();root.destroy();return
         rclpy.spin_once(node,timeout_sec=0)
+        if time.monotonic()-last_speed_publish>=1.:
+            publish_speed();last_speed_publish=time.monotonic()
         if current['mode']=='manual':
             m=Twist()
             if drive['mouse'] or time.monotonic()<drive['until']:m.linear.x=drive['vx'];m.angular.z=drive['wz']
@@ -266,10 +299,6 @@ def main():
                 from semantic_map import normalize
                 clean=normalize(item['text'])
                 is_stop=clean in ('dung','dung lai','robot dung lai','huy')
-                end=item.get('audio_end_unix',time.time());begin=end-item.get('audio_seconds',0)
-                overlaps=any(begin<b and end>a for a,b in current['speech_intervals'])
-                if (current['speaking'] or overlaps) and not is_stop:
-                    recording.set('Robot đang phản hồi; chờ robot nói xong.');continue
                 if noisy.get() and item.get('avg_logprob',0)<-.8 and not is_stop:
                     recording.set('Chưa nghe rõ trong tiếng ồn. Nói lại hoặc dùng cử chỉ.');continue
                 if noisy.get() and not clean.startswith('robot ') and not is_stop:

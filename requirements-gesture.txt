@@ -2,3 +2,7 @@
 numpy==1.26.4
 mediapipe==0.10.21
 opencv-contrib-python==4.11.0.86
+setuptools>=65,<81
+Jinja2>=3,<4
+PyYAML>=5.4,<7
+typeguard>=2.13,<3

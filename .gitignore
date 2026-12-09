@@ -6,6 +6,7 @@ __pycache__/
 *.py[cod]
 .venv*/
 .cache*/
+/.local-deps/
 
 # Máy cục bộ / thông tin kết nối: không đưa vào GitHub public.
 .env
@@ -21,6 +22,7 @@ __pycache__/
 /maps/recovery/
 /maps/slam_runs/
 /maps/user_saved/
+/maps/pending_places/
 
 # Thông tin kết nối robot và mẫu âm thanh cá nhân không public.
 /config/robot_connection.env

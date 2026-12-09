@@ -54,7 +54,8 @@ class LabHRI(VoiceNavigation):
         self.create_subscription(Odometry,'odom',self.odometry,qos_profile_sensor_data)
         self.mapping_state='manual'
         self.create_subscription(String,'/mapping/mode',lambda m:setattr(self,'mapping_state',m.data),10)
-        self.mapping_pub=self.create_publisher(String,'/mapping/control',10)
+        self.declare_parameter('mapping_control_topic','/mapping/control')
+        self.mapping_pub=self.create_publisher(String,self.get_parameter('mapping_control_topic').value,10)
         for key,value in [('require_localization',True),('require_stationary_save',True),('mapping_session',False),('enable_hmi_buttons',False),('enable_joy_buttons',False),
                           ('confirm_button',0),('cancel_button',1),
                           ('gesture_destinations',self.catalog.data.get('gesture_destinations',list(self.catalog.regions)[:3]) or ['unconfigured'])]:
@@ -219,19 +220,20 @@ class LabHRI(VoiceNavigation):
             marker.pose.position=msg.point;marker.pose.position.z=.12;marker.pose.orientation.w=1.
             marker.scale.x=marker.scale.y=marker.scale.z=.25;marker.color.g=marker.color.b=marker.color.a=1.
             self.selection_pub.publish(MarkerArray(markers=[marker]))
-            self.status('point_selected',pose=pose,prompt='Đã chọn điểm. Nhập tên rồi bấm LƯU ĐIỂM ĐÃ CHỌN; xác nhận để lưu.')
+            self.status('point_selected',pose=pose,prompt='Đã chọn điểm. Bạn có thể lưu thành địa điểm mới hoặc dời một địa điểm đã lưu.')
         except Exception as exc:
             self.selected_pose=None
             marker=Marker();marker.header.frame_id='map';marker.action=Marker.DELETEALL;self.selection_pub.publish(MarkerArray(markers=[marker]))
             self.status('save_failed',reason=str(exc))
 
-    def prepare_save(self,operation,name,target=None):
+    def prepare_save(self,operation,name,target=None,*,selected=False):
+        if operation=='save_selected_place':
+            operation='save_place'
+            selected=True
         if self.busy or self.saving or (self.get_parameter('mapping_session').value and self.mapping_state=='auto'):
             self.status('rejected',reason='Hãy dừng robot và chờ dừng xong trước khi lưu.');return
         try:
             self.check_stationary()
-            selected=operation=='save_selected_place'
-            if selected:operation='save_place'
             self.catalog=LabCatalog(self.catalog.path) # reject externally changed map
             if not name or len(name)>60:raise ValueError('Tên phải dài từ 1 đến 60 ký tự')
             payload={}
@@ -253,6 +255,8 @@ class LabHRI(VoiceNavigation):
                     if selected:
                         if not self.selected_pose or self.selected_pose['map_hash']!=self.catalog.map.fingerprint():raise ValueError('Hãy chọn lại điểm trên map đang dùng.')
                         pose=dict(self.selected_pose['pose'])
+                        if operation=='update_place':
+                            pose['yaw']=self.catalog.regions[rid]['goal']['yaw']
                     else:
                         t=self.localized_pose()
                         p=t.transform.translation;q=t.transform.rotation
@@ -297,10 +301,14 @@ class LabHRI(VoiceNavigation):
                 data['regions']=[dict(r,aliases=[*r.get('aliases',[]),e['name']]) if r['id']==rid else r for r in data['regions']]
                 write_yaml(catalog.path,data);self.catalog=LabCatalog(catalog.path);self.dialogue.resolve_route=self.catalog.parse
                 self.publish_configuration();self.status('saved',prompt='Đã học tên gọi '+e['name']);return
-            data['regions']=[r for r in data['regions'] if r['id']!=rid]
-            if e['operation']!='delete_place':
-                old=catalog.regions.get(rid,{})
-                data['regions'].append(dict(id=rid,name=old.get('name',e['name']),aliases=old.get('aliases',[]),goal=e['pose']))
+            if e['operation']=='update_place':
+                if rid not in catalog.regions:raise ValueError('Địa điểm này đã bị xóa.')
+                data['regions']=[dict(r,goal=e['pose']) if r['id']==rid else r for r in data['regions']]
+            elif e['operation']=='delete_place':
+                data['regions']=[r for r in data['regions'] if r['id']!=rid]
+            else:
+                if rid in catalog.regions:raise ValueError('Tên địa điểm này đã tồn tại.')
+                data['regions'].append(dict(id=rid,name=e['name'],aliases=[],goal=e['pose']))
             data['gesture_destinations']=gesture_slots([r['id'] for r in data['regions']],self.gestures.mapping.values())
             write_yaml(catalog.path,data)
             self.catalog=LabCatalog(catalog.path);self.dialogue.resolve_route=self.catalog.parse
@@ -312,7 +320,10 @@ class LabHRI(VoiceNavigation):
         try:
             data=json.loads(msg.data)
             if data.get('action')=='confirm_save' and isinstance(data.get('request_id'),str):self.process(self.dialogue.confirm(data.get('request_id'),time.monotonic()))
-            elif data.get('action')=='prepare_selected_place':self.prepare_save('save_selected_place',str(data.get('name','')))
+            elif data.get('action')=='prepare_selected_place':
+                self.prepare_save('save_place',str(data.get('name','')),selected=True)
+            elif data.get('action')=='prepare_move_place':
+                self.prepare_save('update_place',str(data.get('name','')),selected=True)
             elif data.get('action') in ('stop','cancel'):self.command(String(data='Dừng lại'))
             else:raise ValueError('Chỉ xác nhận khi lưu bản đồ hoặc địa điểm; đến đích tự hoàn thành.')
         except (ValueError,TypeError,AttributeError) as exc:self.status('decision_rejected',reason=str(exc))

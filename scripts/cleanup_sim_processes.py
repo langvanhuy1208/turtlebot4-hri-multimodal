@@ -23,7 +23,7 @@ def main():
                 argv=(path/'cmdline').read_bytes().split(b'\0');joined=b' '.join(argv)
                 binary=argv[0].decode(errors='replace')
                 ros=any(a.startswith(b'/opt/ros/humble/') or a.startswith(str(root/'install').encode()) for a in argv[:2])
-                python_script=(path/'cwd').resolve()==root and any(a in [b'scripts/project_session.py',b'scripts/hri_panel.py',b'scripts/gesture_recognition_node.py',b'scripts/voice_demo_ready.py',b'scripts/lab_sim_ready.py',b'scripts/slam_scan_lab.py'] for a in argv)
+                python_script=(path/'cwd').resolve()==root and any(a in [b'scripts/project_session.py',b'scripts/hri_panel.py',b'scripts/gesture_recognition_node.py',b'scripts/robot_camera_view.py',b'scripts/voice_demo_ready.py',b'scripts/lab_sim_ready.py',b'scripts/slam_scan_lab.py'] for a in argv)
                 venv=binary.startswith(str(root/'.venv'))
                 gazebo=b'ign gazebo' in joined and (b'/worlds/' in joined or b' -g' in joined)
                 runner=Path(binary).name=='bash' and any(a in [b'scripts/start_project.sh',b'scripts/resume_lab.sh',b'scripts/run_maze.sh',b'scripts/run_mapping.sh',b'scripts/run_sim.sh',b'scripts/run_slam_workflow.sh'] for a in argv[1:3])

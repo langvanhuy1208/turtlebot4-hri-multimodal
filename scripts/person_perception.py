@@ -41,9 +41,15 @@ class People(Node):
     def tick(self):
         out=dict(valid=False,frame_id='base_link',source='rgb_yolo_lidar',people=[])
         try:
-            if any(m is None for m in (self.rgb,self.info,self.scan)):raise ValueError('Waiting for RGB, camera calibration and scan')
+            if self.rgb is None:raise ValueError('Waiting for RGB')
             now=self.get_clock().now()
-            if any(not 0<=(now-Time.from_msg(m.header.stamp)).nanoseconds/1e9<.8 for m in (self.rgb,self.scan)):raise ValueError('Sensor stale')
+            if not 0<=(now-Time.from_msg(self.rgb.header.stamp)).nanoseconds/1e9<.8:raise ValueError('Camera stale')
+            result=self.model.predict(self.bridge.imgmsg_to_cv2(self.rgb,'bgr8'),classes=[0],conf=self.get_parameter('confidence').value,imgsz=320,device='cpu',verbose=False)[0]
+            for box in result.boxes:
+                out['people'].append(dict(distance=None,confidence=float(box.conf[0]),bbox=[float(x) for x in box.xyxy[0].tolist()]))
+            out['person_detected']=bool(out['people'])
+            if self.info is None or self.scan is None:raise ValueError('Waiting for camera calibration and scan')
+            if not 0<=(now-Time.from_msg(self.scan.header.stamp)).nanoseconds/1e9<.8:raise ValueError('LiDAR stale')
             if abs((Time.from_msg(self.rgb.header.stamp)-Time.from_msg(self.scan.header.stamp)).nanoseconds/1e9)>.4:raise ValueError('RGB and LiDAR out of sync')
             if self.rgb.width!=self.info.width or self.rgb.height!=self.info.height:raise ValueError('CameraInfo size does not match RGB')
             camera=self.tf.lookup_transform('base_link',self.rgb.header.frame_id,Time.from_msg(self.rgb.header.stamp)).transform
@@ -51,9 +57,8 @@ class People(Node):
             scan=self.scan;r=np.array(scan.ranges);a=scan.angle_min+np.arange(len(r))*scan.angle_increment
             good=np.isfinite(r)&(r>=scan.range_min)&(r<=scan.range_max)
             points=np.array([rotate(laser.rotation,np.array([d*math.cos(t),d*math.sin(t),0]))+np.array([laser.translation.x,laser.translation.y,laser.translation.z]) for d,t in zip(r[good],a[good])])
-            result=self.model.predict(self.bridge.imgmsg_to_cv2(self.rgb,'bgr8'),classes=[0],conf=self.get_parameter('confidence').value,imgsz=320,device='cpu',verbose=False)[0]
-            for box in result.boxes:
-                x1,y1,x2,y2=box.xyxy[0].tolist();fx=self.info.k[0];cx=self.info.k[2]
+            for person in out['people']:
+                x1,y1,x2,y2=person['bbox'];fx=self.info.k[0];cx=self.info.k[2]
                 if fx<=0:raise ValueError('Invalid focal length')
                 direction=rotate(camera.rotation,np.array([((x1+x2)/2-cx)/fx,0,1]))
                 bearing=math.atan2(direction[1],direction[0]);half=max(.08,math.atan((x2-x1)/2/fx))
@@ -61,8 +66,8 @@ class People(Node):
                     delta=np.arctan2(np.sin(np.arctan2(points[:,1],points[:,0])-bearing),np.cos(np.arctan2(points[:,1],points[:,0])-bearing))
                     matches=points[np.abs(delta)<half]
                 else:matches=[]
-                if not len(matches):raise ValueError('Person detected but range unavailable; fail closed')
-                out['people'].append(dict(distance=float(np.min(np.linalg.norm(matches[:,:2],axis=1))),confidence=float(box.conf[0]),bearing=bearing))
+                if not len(matches):continue
+                person['distance']=float(np.min(np.linalg.norm(matches[:,:2],axis=1)));person['bearing']=bearing
             out['valid']=True
         except Exception as e:out['reason']=str(e)
         self.pub.publish(String(data=json.dumps(out)))

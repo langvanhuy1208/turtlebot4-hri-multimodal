@@ -24,13 +24,14 @@ def main():
         n.create_subscription(typ,topic,lambda m,k=key:got(k,m),qos_profile_sensor_data)
     end=time.monotonic()+a.seconds
     while time.monotonic()<end:rclpy.spin_once(n,timeout_sec=.05)
-    checks={k:counts.get(k,0)>0 for k in ['scan','odom','rgb','camera_info']}
+    camera_required=not bool(cfg.get('lidar_only_operation',False))
+    checks={k:counts.get(k,0)>0 for k in (['scan','odom','rgb','camera_info'] if camera_required else ['scan','odom'])}
     checks['tf_laser']=bool(last.get('scan') and b.can_transform('base_link',last['scan'].header.frame_id,rclpy.time.Time()))
-    checks['tf_camera']=bool(last.get('rgb') and b.can_transform('base_link',last['rgb'].header.frame_id,rclpy.time.Time()))
+    if camera_required:checks['tf_camera']=bool(last.get('rgb') and b.can_transform('base_link',last['rgb'].header.frame_id,rclpy.time.Time()))
     checks['localized']=b.can_transform('map','base_link',rclpy.time.Time())
     publishers=n.get_publishers_info_by_topic(prefix+'/cmd_vel')
     checks['velocity_publisher_exclusive']=len(publishers)==1 and publishers[0].node_name=='social_safety'
-    print(json.dumps(dict(passed=all(checks.values()),counts=counts,checks=checks,catalog=str(catalog.path),namespace=ns,note='Read-only checks; sensor accuracy and low-speed physical trials still required.'),ensure_ascii=False,indent=2))
+    print(json.dumps(dict(passed=all(checks.values()),counts=counts,checks=checks,camera_required=camera_required,catalog=str(catalog.path),namespace=ns,note='Read-only checks; lidar-only mode does not classify people. Sensor accuracy and supervised low-speed trials still required.'),ensure_ascii=False,indent=2))
     n.destroy_node();rclpy.shutdown()
     if not all(checks.values()):raise SystemExit(2)
 if __name__=='__main__':main()

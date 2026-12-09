@@ -1,4 +1,5 @@
 # ROS Python dependencies come from Ubuntu/rosdep, not pip.
 numpy>=1.23,<2
 faster-whisper>=1.1,<2
+huggingface-hub>=0.28,<1
 sounddevice>=0.5,<1

@@ -6,10 +6,12 @@ Trong terminal mới:
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-cp config/robot_connection.env.example config/robot_connection.env
+# Chỉ tạo file khi chưa có; không ghi đè cấu hình đã lưu.
+test -f config/robot_connection.env || cp config/robot_connection.env.example config/robot_connection.env
 # Sửa ROS_DOMAIN_ID, RMW_IMPLEMENTATION, ROBOT_NAMESPACE và ROS_DISCOVERY_SERVER
 # trong config/robot_connection.env theo robot thật. File này không được đưa lên GitHub.
 source scripts/robot3_env.sh
+export TB4_NS="${ROBOT_NAMESPACE:-}"
 /usr/bin/python3 scripts/lab_project.py doctor --scan-topic /robot3/scan --odom-topic /robot3/odom
 ```
 
@@ -167,7 +169,7 @@ ros2 action send_goal "${TB4_NS}/undock" \
 
 Phần này là thứ tự nên làm khi thử robot thật. **Không chạy Gazebo**, `sim_env.sh`, hoặc hai nguồn phát vận tốc cùng lúc. Dọn lối đi, đặt robot trên sàn, có người đứng gần nút dừng vật lý; lần đầu chỉ thử ở tốc độ thấp bằng bàn phím.
 
-Các lệnh từ đây giả sử bạn đã hoàn tất mục **3–4** bên trên trong chính terminal đó (`ROS_DOMAIN_ID`, `RMW_IMPLEMENTATION`, `ROS_DISCOVERY_SERVER` nếu có, và `TB4_NS`). Với robot3, có thể thay phần cấu hình bằng `source scripts/robot3_env.sh`; với robot khác, dùng cấu hình thủ công ở trên.
+Các lệnh từ đây giả sử bạn đã hoàn tất mục **3–4** bên trên trong chính terminal đó (`ROS_DOMAIN_ID`, `RMW_IMPLEMENTATION`, `ROS_DISCOVERY_SERVER` nếu có, và `TB4_NS`). Với robot3, có thể dùng `source scripts/robot3_env.sh` sau khi chuẩn bị file cấu hình, rồi chạy `export TB4_NS="${ROBOT_NAMESPACE:-}"`; với robot khác, dùng cấu hình thủ công ở trên. Trước khi chạy, đối chiếu `TB4_NS` và `namespace` trong `config/profiles/robot.yaml` với robot thực tế.
 
 ### 1. Build một lần trên laptop
 
@@ -186,8 +188,8 @@ Nếu chỉ chạy lại sau đó, `start_project.sh` tự source `install/setup
 cd "$(git rev-parse --show-toplevel)"
 
 ros2 topic list | rg "${TB4_NS}/(scan|odom|cmd_vel)|${TB4_NS}/tf"
-ros2 topic echo --once "${TB4_NS}/scan"
-ros2 topic echo --once "${TB4_NS}/odom"
+ros2 topic echo --once --qos-reliability best_effort "${TB4_NS}/scan"
+ros2 topic echo --once --qos-reliability best_effort "${TB4_NS}/odom"
 ros2 topic info -v "${TB4_NS}/cmd_vel"
 
 /usr/bin/python3 scripts/lab_project.py doctor \

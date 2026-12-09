@@ -18,7 +18,8 @@ from frontier_core import frontiers
 class Explorer(Node):
     def __init__(self):
         super().__init__('frontier_explorer')
-        self.map=None;self.map_at=-1e9;self.mode='manual';self.goal=None;self.pending=False
+        self.declare_parameter('initial_mode','manual')
+        self.map=None;self.map_at=-1e9;self.mode=self.get_parameter('initial_mode').value;self.goal=None;self.pending=False
         self.failed=[];self.current=None;self.attempted=0;self.succeeded=0
         self.travel=0.;self.last_odom=None
         self.create_subscription(Odometry,'odom',self.odometry,10)
@@ -29,7 +30,7 @@ class Explorer(Node):
         self.mode_pub=self.create_publisher(String,'/mapping/mode',QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.create_subscription(OccupancyGrid,'map',self.on_map,QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.create_subscription(String,'/mapping/control',self.control,10)
-        self.create_timer(1.,self.tick);self.publish('manual')
+        self.create_timer(1.,self.tick);self.publish(self.mode)
 
     def publish(self,state,**fields):
         self.pub.publish(String(data=json.dumps(dict(state=state,attempted=self.attempted,succeeded=self.succeeded,travelled_m=self.travel,**fields))))

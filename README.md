@@ -1,8 +1,8 @@
 # TurtleBot 4 — Tương tác người–robot đa phương thức
 
-ROS 2 Humble · Ignition Gazebo Fortress · SLAM Toolbox · Nav2 · Whisper tiếng Việt · MediaPipe · phản hồi tiếng Việt cục bộ.
+ROS 2 Humble · Ignition Gazebo Fortress · SLAM Toolbox · Nav2 · Whisper tiếng Việt · MediaPipe · phản hồi tiếng Việt trong terminal.
 
-**Lệnh giọng nói cử chỉ → điều hướng → thông báo “Đã đến …” → tự hoàn thành.** Không xác nhận trước khi xuất phát hoặc sau khi đến. Ngón cái, câu “Xác nhận” và nút **XÁC NHẬN LƯU** chỉ dùng khi lưu bản đồ, địa điểm hoặc thay đổi tên gọi.
+**Lệnh giọng nói hoặc cử chỉ → điều hướng → thông báo “Đã đến …” → tự hoàn thành.** Không xác nhận trước khi xuất phát hoặc sau khi đến. Ngón cái, câu “Xác nhận” và nút **XÁC NHẬN LƯU** chỉ dùng khi lưu bản đồ, địa điểm hoặc thay đổi tên gọi.
 
 ## Cài và chạy sau khi clone
 
@@ -20,6 +20,8 @@ source install/setup.bash
 
 Để bật giọng nói/cử chỉ trên laptop, cài thêm các môi trường cục bộ sau. Mô phỏng vẫn có thể học phần ROS/Nav2 khi chưa bật micro hoặc webcam.
 
+Trên Ubuntu, backend thu âm tùy chọn `sounddevice` cần thư viện hệ thống `libportaudio2`; bước `rosdep install` ở trên cài qua phụ thuộc PortAudio. Chế độ nghe liên tục mặc định dùng PulseAudio (`parec`).
+
 ```bash
 python3 -m venv .venv-voice
 .venv-voice/bin/pip install -r requirements-voice.txt
@@ -35,17 +37,29 @@ Khởi động mô phỏng mê cung mới:
 bash scripts/start_project.sh sim --scene maze --new-scan
 ```
 
-Mọi đường dẫn dưới đây là **tương đối từ thư mục gốc repository**. Tài liệu kết nối robot thật: [docs/KET_NOI_ROBOT3.md](docs/KET_NOI_ROBOT3.md). Kiến trúc và luồng HRI: [docs/DU_AN_HRI_LAB.md](docs/DU_AN_HRI_LAB.md).
+Mọi đường dẫn dưới đây là **tương đối từ thư mục gốc repository**. Xem [mục lục tài liệu](docs/README.md), [hướng dẫn kết nối robot thật](docs/KET_NOI_ROBOT3.md), [phiếu thực hành quét map và điều hướng](docs/THUC_HANH_ROBOT_THAT.md) và [kiến trúc, luồng HRI](docs/DU_AN_HRI_LAB.md).
 
-## Tự lưu, mở lại và xóa địa điểm
+Muốn đặt địa điểm trên map thật đã lưu khi không có robot: `/usr/bin/python3 scripts/offline_places_panel.py`. Hướng dẫn mở map và sử dụng lại trên robot nằm trong [cấu trúc dự án](docs/CAU_TRUC_DU_AN.md).
 
-Khi quét tự động kết thúc hoặc chọn **DỪNG QUÉT**, robot đứng yên sẽ tự ghi một **map phục hồi** vào `maps/recovery/`. Bản tự lưu là ảnh occupancy của phần đã quét, không phải pose graph để tiếp tục đúng phiên SLAM cũ. Không tự ghi đè map có tên. Muốn hoàn tất map chính thức, nhập tên, **LƯU MAP** và xác nhận như trước.
+## Lưu, mở lại và xóa địa điểm
+
+Mặc định chương trình không tự ghi map khi dừng quét. Muốn giữ map, hãy nhập tên và chọn **LƯU MAP**; giao diện HRI đầy đủ còn yêu cầu xác nhận. Giao diện quét tay gọn chỉ ghi map khi bạn bấm **LƯU MAP**, còn nút **LƯU ĐỊA ĐIỂM** ghi danh sách địa điểm tạm riêng. Chỉ khi chủ động thêm `--auto-recovery` vào `start_project.sh` mới bật lại map phục hồi tự động.
+
+Để chỉ quét phòng lab thật bằng tay, sau khi cấu hình DDS chạy `bash scripts/start_manual_mapping.sh`. Xem [các lệnh từng bước](docs/CAU_TRUC_DU_AN.md).
 
 Lần sau chạy cùng lệnh `start_project.sh sim --scene maze`, phần mềm tự mở map hợp lệ gần nhất của đúng cảnh đó và nạp địa điểm đã lưu; không quét lại. Nếu chưa có map hợp lệ thì bắt đầu quét mới. Cảnh lab/maze và các namespace robot thật được lưu riêng. Với robot thật, mở lại map vẫn cần **2D Pose Estimate** để xác định vị trí robot hiện tại; không tự áp dụng vị trí cũ sau khi robot đã được di chuyển.
 
 Muốn quét lại từ đầu, thêm `--new-scan`. Muốn chỉ định map khác, dùng `--catalog "maps/user_saved/TEN_MAP/destinations.yaml"` trong đúng cảnh/robot.
 
 Trong tab **MAP VÀ ĐỊA ĐIỂM**, chọn tên trong danh sách → **XÓA ĐỊA ĐIỂM ĐÃ CHỌN** → **XÁC NHẬN XÓA** (hoặc nói “Xác nhận”, giơ ngón cái). Cũng có thể nói “Xóa địa điểm cửa phòng”. Trước khi xác nhận, dữ liệu vẫn được giữ. Sau khi xóa, tên gọi, dấu trên RViz và ánh xạ cử chỉ tới địa điểm đó được cập nhật; đóng/mở lại không làm địa điểm đã xóa xuất hiện lại.
+
+## Mô phỏng Navigation với map robot đã lưu
+
+```bash
+bash scripts/start_saved_map_sim.sh
+```
+
+Lệnh này mở RViz và bảng điều khiển cùng Gazebo và Nav2, với bản sao map robot gần nhất (ví dụ GD2) và các địa điểm đã lưu. Robot mô phỏng bắt đầu ở vùng thoáng gần địa điểm đầu tiên. Micro và camera mặc định tắt. Đóng bảng hoặc nhấn `Ctrl+C` để kết thúc. Tường Gazebo chỉ được dựng gần đúng từ map 2D; cần kiểm tra riêng khi dùng robot thật. Xem thêm [hướng dẫn chi tiết](docs/CAU_TRUC_DU_AN.md).
 
 ## Khởi động dự án: Gazebo → quét → lưu → đặt địa điểm tùy ý
 
@@ -62,6 +76,8 @@ Cùng lúc mở Gazebo 3D, RViz và bảng điều khiển. Gazebo có toàn b�
 2. Chọn **DỪNG QUÉT**, chờ xe đứng yên. Sang tab **MAP VÀ ĐỊA ĐIỂM**, nhập tên map và bấm **LƯU MAP**; cũng có thể nói “Lưu bản đồ phòng lab”.
 3. Giơ ngón cái, nói “Xác nhận” hoặc bấm **XÁC NHẬN LƯU**. Phần mềm lưu map, dừng SLAM, chuyển sang AMCL và giữ nguyên Gazebo; không cần khởi động lại thế giới hay đưa xe về điểm đầu.
 4. Khi giao diện báo map đã lưu và đủ dữ liệu định vị/odometry, tự đặt địa điểm theo một trong hai cách dưới. Phiên mới có catalog trống, không ép dùng ba vị trí mẫu.
+
+Trong lúc đang quét, nếu chọn **DỪNG QUÉT** rồi chọn lại **QUÉT TỰ ĐỘNG** hoặc **THỦ CÔNG**, chương trình chờ robot đứng yên, khởi động lại SLAM và bắt đầu map mới từ vị trí hiện tại. Map đang quét dở sẽ không được tiếp tục; hãy lưu và xác nhận trước khi bắt đầu lại nếu muốn giữ thành map có tên. Các map đã lưu có tên không bị ghi đè. Nếu chỉ chuyển trực tiếp giữa tự động và thủ công mà không bấm dừng, chương trình tiếp tục map đang quét.
 
 **Cách A — lưu vị trí xe:** chọn **THỦ CÔNG**, đưa xe đến chỗ mong muốn, thả phím cho xe đứng yên. Nhập tên ở tab map và bấm **LƯU VỊ TRÍ XE**, hoặc nói “Lưu địa điểm cửa phòng”. Xác nhận để lưu.
 
@@ -88,7 +104,14 @@ bash scripts/stop_sim.sh
 bash scripts/run_maze.sh
 ```
 
-Map đầy đủ trong `maps/bai7/map.pgm`, khớp môi trường `worlds/maze_hri.sdf`. Ba đích và các địa điểm dạy thêm lưu riêng ở `maps/maze/destinations.yaml`. RViz dùng `config/nav_maze.rviz` để thấy toàn bộ mê cung. Đây là map tham chiếu có sẵn, không phải bản SLAM mới. Các chức năng giọng nói, cử chỉ, xác nhận lưu và bộ lọc an toàn vẫn hoạt động.
+RViz, bảng dạy điểm và cửa sổ camera gắn trên xe ảo sẽ mở. Terminal nhận lệnh chạy hiển thị các phản hồi, thông báo đến đích và cảnh báo. Để mở cửa sổ Gazebo 3D, chạy trong một terminal khác:
+
+```bash
+export IGN_PARTITION=tb4_cuoiky_maze_98
+ign gazebo -g
+```
+
+Map `maps/bai7/map.pgm` khớp với môi trường `worlds/maze_hri.sdf`. Ba đích nằm ở góc trên trái, lối phía dưới và lối bên phải. Tọa độ được lưu trong `maps/maze/destinations.yaml`. Để dời một đích, chọn vị trí mới bằng **Publish Point** trong RViz, chọn tên cũ trong bảng, rồi bấm **DỜI ĐỊA ĐIỂM ĐÃ CHỌN** → **XÁC NHẬN LƯU**.
 
 ## Chạy mô phỏng trên bản đồ có ba bàn
 
@@ -159,9 +182,9 @@ Sau đó dạy các địa điểm bằng giọng nói. Vị trí quét ban đ�
 
 ## Người, vật cản và môi trường thay đổi
 
-- Trong phạm vi cảnh báo mặc định 1,5 m: giảm vận tốc còn 35% và phản hồi. Trong 0,8 m: dừng. Người đứng yên vẫn là người.
+- Trong phạm vi cảnh báo mặc định 1,5 m: giảm vận tốc còn 35% và phản hồi. Khoảng cách đo được dưới 0,8 m: dừng. Nếu không ghép được khoảng cách cho người được nhận diện nhưng ảnh và LiDAR vẫn hoạt động, robot cảnh báo và tiếp tục; LiDAR vẫn chặn vật quá gần.
 - Vùng phải trống ổn định 1 giây mới tiếp tục. Nhiệm vụ bị tạm dừng sẽ hủy action hiện tại, chờ kết quả cuối, rồi lập đường mới đến đúng đích cũ. Nếu người dùng hủy lúc chờ, robot không tự chạy lại.
-- Vật thể mới trên đường được LiDAR đưa vào costmap; Nav2 lập lại đường đi. Nếu không tìm được đường hoặc thất bại, robot báo lỗi và chờ lệnh. Vật quá gần dưới 0,35 m sẽ chặn chuyển động; không cố lách khỏi tình huống chưa đủ an toàn.
+- Vật thể mới trên đường được LiDAR đưa vào costmap; Nav2 lập lại đường đi. Nếu không tìm được đường hoặc thất bại, robot báo lỗi và chờ lệnh. Ngưỡng dừng LiDAR mặc định là 0,30 m tính từ phép đo; không cố lách khỏi tình huống chưa đủ an toàn. Bảng quét tay riêng có thể dùng ngưỡng cao hơn.
 - Mất dữ liệu người hoặc LiDAR quá 1 giây, hoặc lệnh vận tốc quá 0,5 giây: đầu ra vận tốc bằng 0. Bộ lọc cuối là nguồn xuất `/cmd_vel`; Nav2, hành vi phục hồi và điều khiển tay phải đi qua đầu vào đã kiểm soát.
 - Bản đồ đã lưu là nền tĩnh, costmap xử lý thay đổi tạm thời. Thay đổi cấu trúc lớn cần quét/lưu phiên bản mới và kiểm tra/dạy lại địa điểm. Catalog gắn mã SHA-256 của map; sửa map ngoài luồng sẽ bị từ chối thay vì dùng tọa độ cũ một cách âm thầm.
 
@@ -173,7 +196,7 @@ Nav2 tối ưu đường khả thi theo chi phí, khoảng trống và vật c�
 
 Bật **“Phòng ồn / nhiều người: gọi Robot trước mỗi câu lệnh”**. Lệnh độ tin cậy thấp yêu cầu nói lại hoặc dùng cử chỉ. Tên đích vẫn được đối chiếu catalog; không suy đoán gần đúng. Có ô gõ lệnh/trả lời khi micro không rõ.
 
-Whisper, MediaPipe, YOLO và tổng hợp giọng nói đều xử lý cục bộ. Có nút tạm dừng micro và camera; tạm dừng camera giải phóng thiết bị. Âm thanh/video không lưu mặc định. Chỉ khi đặt `TB4_LOG_TRANSCRIPTS=1` mới ghi file transcript; log ROS vẫn có thể chứa lệnh/tên địa điểm. `results/live_input/` là các bản thu thử cũ đã có từ trước; không phải bản thu liên tục mới.
+Whisper, MediaPipe và YOLO xử lý cục bộ. Phản hồi của robot hiển thị bằng chữ. Có nút tạm dừng micro và camera; tạm dừng camera giải phóng thiết bị. Âm thanh/video không lưu mặc định. Chỉ khi đặt `TB4_LOG_TRANSCRIPTS=1` mới ghi file transcript; log ROS vẫn có thể chứa lệnh/tên địa điểm. `results/live_input/` là các bản thu thử cũ đã có từ trước; không phải bản thu liên tục mới.
 
 Chưa tách giọng hai người nói chồng nhau hoặc xác thực người nói. Kiểm thử nhiễu hiện dùng hai bản thu cũ cộng nhiễu Gaussian: SNR 20 dB đúng 2/2, 10 dB đúng 1/2, 0 dB đúng 0/2. Các câu nhận sai không phân giải thành đích hợp lệ. Đây là mẫu nhỏ, không đại diện cho phòng đông người thực tế.
 

@@ -18,8 +18,8 @@ regions:
   - bàn số 1
   - bàn một
   goal:
-    x: -1.975
-    y: 0.025
+    x: -8.623127937316895
+    y: 8.291120529174805
     yaw: 0.0
 - id: ban_2
   name: Bàn số 2
@@ -39,8 +39,8 @@ regions:
   - bàn số 2
   - bàn hai
   goal:
-    x: 2.025
-    y: 3.025
+    x: 4.241138935089111
+    y: -7.289927959442139
     yaw: 0.0
 - id: ban_3
   name: Bàn số 3
@@ -61,6 +61,10 @@ regions:
   - bàn số 3
   - bàn ba
   goal:
-    x: 2.025
-    y: -2.975
+    x: 8.34142780303955
+    y: -1.5643620491027832
     yaw: 0.0
+gesture_destinations:
+- ban_1
+- ban_2
+- ban_3

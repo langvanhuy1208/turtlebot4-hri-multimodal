@@ -10,6 +10,7 @@ def main():
     parser.add_argument('xacro_file')
     parser.add_argument('--namespace', default='')
     parser.add_argument('--render-engine', choices=['ogre', 'ogre2'], default='ogre')
+    parser.add_argument('--camera-mode', choices=['none', 'rgb'], default='none')
     args = parser.parse_args()
     xml = xacro.process_file(args.xacro_file, mappings={
         'gazebo': 'ignition', 'namespace': args.namespace}).toxml()
@@ -21,6 +22,12 @@ def main():
                 engine.text = args.render_engine
         for sensor in list(gazebo.findall('sensor')):
             if sensor.get('type') == 'imu':
+                continue
+            if sensor.get('name') == 'rgbd_camera' and args.camera_mode == 'rgb':
+                rate = sensor.find('update_rate')
+                if rate is not None:rate.text = '5'
+                visual = sensor.find('visualize')
+                if visual is not None:visual.text = 'false'
                 continue
             if 'rplidar' in sensor.get('name', ''):
                 rate = sensor.find('update_rate')

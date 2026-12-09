@@ -45,17 +45,22 @@ def latest(root,ctx):
     except (OSError,ValueError,KeyError,TypeError):return None
 
 
-def recovery(root,ctx,cells,resolution,origin,spawn):
-    root=Path(root);grid=np.asarray(cells)
+def write_grid(folder,cells,resolution,origin):
+    folder=Path(folder);grid=np.asarray(cells)
     if grid.ndim!=2 or not np.any(grid>=0):raise ValueError('No observed map to save')
+    image=np.full(grid.shape,205,dtype=np.uint8);image[(grid>=0)&(grid<20)]=254;image[grid>=65]=0
+    Image.fromarray(image[::-1]).save(folder/'map.pgm')
+    (folder/'map.yaml').write_text(yaml.safe_dump(dict(image='map.pgm',mode='trinary',resolution=float(resolution),origin=list(origin),negate=0,occupied_thresh=.65,free_thresh=.196),sort_keys=False))
+    create_catalog(folder/'map.yaml',folder/'destinations.yaml')
+
+
+def recovery(root,ctx,cells,resolution,origin,spawn):
+    root=Path(root)
     parent=root/'maps/recovery';parent.mkdir(parents=True,exist_ok=True)
     dest=parent/(datetime.now().strftime('%Y%m%d_%H%M%S')+'_'+uuid.uuid4().hex[:6])
     with tempfile.TemporaryDirectory(dir=parent,prefix='.pending_') as temp:
         folder=Path(temp)
-        image=np.full(grid.shape,205,dtype=np.uint8);image[(grid>=0)&(grid<20)]=254;image[grid>=65]=0
-        Image.fromarray(image[::-1]).save(folder/'map.pgm')
-        (folder/'map.yaml').write_text(yaml.safe_dump(dict(image='map.pgm',mode='trinary',resolution=float(resolution),origin=list(origin),negate=0,occupied_thresh=.65,free_thresh=.196),sort_keys=False))
-        create_catalog(folder/'map.yaml',folder/'destinations.yaml')
+        write_grid(folder,cells,resolution,origin)
         atomic_json(folder/'map_metadata.json',dict(name='Map tự lưu phục hồi',kind='recovery',context=ctx,spawn_initial_pose=spawn,note='Occupancy snapshot, not a serialized SLAM pose graph.'))
         # All internal map references are relative, so renaming preserves the catalog hash.
         os.replace(folder,dest)

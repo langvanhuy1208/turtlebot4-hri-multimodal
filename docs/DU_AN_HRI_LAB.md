@@ -35,10 +35,10 @@ Hệ thống chạy được ở hai chế độ:
 ## Luồng thực hiện đề tài
 
 1. **Kết nối:** cấu hình Wi-Fi/DDS, domain và namespace; chỉ kiểm tra scan/odom/TF trước khi gửi vận tốc.
-2. **Quét map:** chọn quét tự động bằng frontier hoặc lái tay. Map phục hồi được tự lưu sau khi dừng quét; map chính thức cần người dùng đặt tên và xác nhận.
+2. **Quét map:** chọn quét tự động bằng frontier hoặc lái tay. Mặc định map chỉ được lưu khi người dùng yêu cầu; phiên HRI đầy đủ yêu cầu xác nhận, còn bảng quét tay gọn lưu khi bấm **LƯU MAP**.
 3. **Dạy địa điểm:** lưu vị trí hiện tại của robot hoặc dùng công cụ `Publish Point` trên RViz; đặt tên, bí danh, cập nhật hoặc xóa có xác nhận.
 4. **Điều hướng:** gọi bằng giọng nói, cử chỉ hoặc bảng; Nav2 xử lý đường đi và vật cản động trong costmap.
-5. **Tương tác xã hội và an toàn:** vùng cảnh báo mặc định 1,5 m, vùng dừng 0,8 m; tham số phải hiệu chỉnh lại trên robot thật.
+5. **Tương tác xã hội và an toàn:** vùng cảnh báo mặc định 1,5 m, vùng dừng dưới 0,8 m nếu đo được khoảng cách; tham số phải hiệu chỉnh lại trên robot thật.
 6. **Đánh giá:** ghi nhận tỷ lệ hoàn thành, sai số đến đích, thời gian phản hồi, số lần hỏi lại và hành vi dừng/đi tiếp.
 
 ## Chạy để học trên mô phỏng

@@ -13,6 +13,7 @@ def generate_launch_description():
         DeclareLaunchArgument('headless', default_value='true'),
         SetLaunchConfiguration('gesture_sensors', 'true'),
         SetLaunchConfiguration('sensor_render_engine', 'ogre2'),
+        SetLaunchConfiguration('sim_camera_mode', 'rgb'),
         SetLaunchConfiguration('world_file', PathJoinSubstitution([share, 'worlds', 'maze_hri.sdf'])),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(
             PathJoinSubstitution([share, 'launch', 'turtlebot4_ignition_fast.launch.py'])),

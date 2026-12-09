@@ -9,6 +9,7 @@ install(PROGRAMS
   scripts/interaction_core.py
   scripts/social_safety.py
   scripts/safety_node.py
+  scripts/safety_terminal.py
   scripts/sim_people.py
   scripts/frontier_core.py
   scripts/frontier_explorer.py
@@ -16,6 +17,7 @@ install(PROGRAMS
   scripts/feedback_node.py
   scripts/mapping_ready.py
   scripts/person_perception.py
+  scripts/robot_camera_view.py
   scripts/robot_preflight.py
   scripts/session_storage.py
   scripts/project_session.py

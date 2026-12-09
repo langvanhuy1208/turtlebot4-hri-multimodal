@@ -47,7 +47,7 @@ link=runtime/'destinations.yaml'
 if link.is_symlink():link.unlink()
 link.symlink_to(folder/'destinations.yaml')
 PY
-task_world='' task_nav='' task_rviz='' task_panel='' task_camera=''
+task_world='' task_nav='' task_rviz='' task_panel='' task_camera='' task_robot_camera=''
 stop_group() {
     local task_pid="$1"
     [[ -n "$task_pid" ]] || return 0
@@ -60,7 +60,7 @@ stop_group() {
 }
 cleanup() {
     trap - EXIT INT TERM
-    for task_pid in "$task_panel" "$task_camera" "$task_rviz";do
+    for task_pid in "$task_panel" "$task_camera" "$task_robot_camera" "$task_rviz";do
         if [[ -n "$task_pid" ]];then kill -TERM "$task_pid" 2>/dev/null || true;fi
     done
     stop_group "$task_nav";stop_group "$task_world"
@@ -72,7 +72,7 @@ task_world="$!"
 setsid ros2 launch tb4_cuoiky lab_navigation.launch.py catalog:="$task_map_folder/destinations.yaml" \
     use_sim_time:=true start_rviz:=false nav_params:="$task_root/config/nav2.yaml" \
     localization_params:="$task_root/config/localization.yaml" \
-    > log/live_resume/navigation.log 2>&1 &
+    > >(tee log/live_resume/navigation.log | sed -nu 's/^\[feedback_node.py-[0-9]\+\] //p') 2>&1 &
 task_nav="$!"
 LIBGL_ALWAYS_SOFTWARE=1 rviz2 -d "$task_rviz_config" --ros-args -p use_sim_time:=true > log/live_resume/rviz.log 2>&1 &
 task_rviz="$!"
@@ -82,7 +82,13 @@ if [[ "${CUOIKY_AUTOTEST:-false}" == true ]]; then
         --output "$task_root/results/${CUOIKY_SCENE:-lab}_navigation_sim" > log/live_resume/direct_arrival_test.log 2>&1
 fi
 if [[ "${CUOIKY_HEADLESS:-false}" != true ]];then
-/usr/bin/python3 scripts/hri_panel.py > log/live_resume/panel.log 2>&1 &
+task_panel_args=()
+if [[ "${CUOIKY_SCENE:-lab}" == maze ]];then
+    task_panel_args=(--ros-args -p initial_linear_speed:=0.22 -p initial_turn_speed:=0.50 -p start_on_places:=true)
+    /usr/bin/python3 scripts/robot_camera_view.py > log/live_resume/robot_camera.log 2>&1 &
+    task_robot_camera="$!"
+fi
+/usr/bin/python3 scripts/hri_panel.py "${task_panel_args[@]}" > log/live_resume/panel.log 2>&1 &
 task_panel="$!"
 .venv-gesture/bin/python scripts/gesture_recognition_node.py --ros-args \
     -p model_path:="$task_root/models/gesture_recognizer.task" -p camera_index:=0 -p hri_mode:=true \
