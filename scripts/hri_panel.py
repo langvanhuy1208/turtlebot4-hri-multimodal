@@ -33,12 +33,8 @@ def main():
     default_turn_speed=node.declare_parameter('initial_turn_speed',.3).value
     start_on_places=node.declare_parameter('start_on_places',False).value
     transcript_pub=node.create_publisher(String,'/voice_nav/transcript',10)
-    root=tk.Tk();root.title('TurtleBot 4 — Giọng nói và xác nhận');root.geometry('900x'+str(min(760,root.winfo_screenheight()-80)))
-    notebook=ttk.Notebook(root);notebook.pack(fill='both',expand=True)
-    control_tab=ttk.Frame(notebook);map_tab=ttk.Frame(notebook)
-    notebook.add(control_tab,text='ĐIỀU KHIỂN');notebook.add(map_tab,text='MAP VÀ ĐỊA ĐIỂM')
-    if start_on_places:
-        notebook.select(map_tab)
+    root=tk.Tk();root.title('TurtleBot 4 — Giọng nói và xác nhận');root.geometry('650x480')
+    control_tab=ttk.Frame(root);control_tab.pack(fill='both',expand=True)
     canvas=tk.Canvas(control_tab,highlightthickness=0)
     scroll=ttk.Scrollbar(control_tab,orient='vertical',command=canvas.yview)
     scroll.pack(side='right',fill='y');canvas.pack(side='left',fill='both',expand=True)
@@ -60,7 +56,6 @@ def main():
     recording=tk.StringVar(value='Đang chuẩn bị chế độ nói trực tiếp…' if os.environ.get('TB4_AUTO_MIC','1')=='1' else 'Micro đã tạm dừng')
     transcript=tk.StringVar(value='Văn bản nhận dạng sẽ xuất hiện tại đây')
     ttk.Label(body,text='TurtleBot 4 · Tương tác người–robot',font=('',18)).pack(pady=6)
-    ttk.Label(body,text='1 / 2 / 3 ngón → địa điểm 1 / 2 / 3 đã gán  |  Ngón cái → xác nhận lưu map / địa điểm').pack(pady=4)
     ttk.Label(body,textvariable=recording,wraplength=710).pack(pady=4)
     ttk.Label(body,textvariable=transcript,wraplength=710,font=('',13)).pack(pady=4)
 
@@ -130,45 +125,14 @@ def main():
         confirm.config(state='disabled')
 
     confirm=ttk.Button(body,text='XÁC NHẬN LƯU',command=lambda:decision('confirm_save'),state='disabled')
-    confirm.pack(pady=4,ipadx=25,ipady=3)
-    modes=ttk.Frame(body);modes.pack()
-    def set_mode(mode):
-        stop_drive()
-        mapping_pub.publish(String(data=mode));session_pub.publish(String(data=mode))
-    mode_buttons={}
-    for label,mode in [('QUÉT TỰ ĐỘNG','auto'),('THỦ CÔNG','manual'),('DỪNG QUÉT','stop')]:
-        b=ttk.Button(modes,text=label,command=lambda m=mode:set_mode(m));b.pack(side='left',padx=4);mode_buttons[mode]=b
-    ttk.Button(body,text='DỪNG / HỦY HÀNH TRÌNH',command=lambda:decision('stop')).pack(pady=4)
-
     drive={'vx':0.,'wz':0.,'until':0.,'mouse':False}
     linear_speed=tk.DoubleVar(value=default_linear_speed)
     turn_speed=tk.DoubleVar(value=default_turn_speed)
-    speed_group=ttk.LabelFrame(body,text='Tốc độ tối đa (áp dụng điều hướng và lái tay)')
-    speed_group.pack(fill='x',padx=22,pady=4)
-    tk.Scale(speed_group,label='Tiến/lùi (m/s)',variable=linear_speed,from_=.03,to=.26,
-             resolution=.01,orient='horizontal',length=240).pack(side='left',padx=10)
-    tk.Scale(speed_group,label='Xoay tay (rad/s)',variable=turn_speed,from_=.1,to=.8,
-             resolution=.05,orient='horizontal',length=200).pack(side='left',padx=10)
-    ttk.Label(speed_group,text='Chế độ chỉ LiDAR có thể giới hạn tốc độ thấp hơn.',wraplength=200).pack(side='left',padx=5)
     last_speed_publish=0.
     def publish_speed():
         msg=SpeedLimit();msg.header.stamp=node.get_clock().now().to_msg();msg.percentage=False
         msg.speed_limit=float(linear_speed.get());speed_pub.publish(msg)
     def stop_drive(event=None):drive.update(vx=0.,wz=0.,until=0.,mouse=False)
-    def press_drive(vx,wz,mouse=False):
-        if current['mode']!='manual':return
-        drive.update(vx=vx,wz=wz,until=time.monotonic()+.35,mouse=mouse)
-    teleop=ttk.LabelFrame(body,text='Điều khiển tay: chọn THỦ CÔNG, giữ nút hoặc W/A/S/D')
-    teleop.pack(pady=5)
-    for label,vx,wz in [('← A',0.,1.),('↑ W',1.,0.),('↓ S',-1.,0.),('D →',0.,-1.)]:
-        b=ttk.Button(teleop,text=label);b.pack(side='left',padx=4,pady=4)
-        b.bind('<ButtonPress-1>',lambda e,v=vx,w=wz:press_drive(v*linear_speed.get(),w*turn_speed.get(),True))
-        b.bind('<ButtonRelease-1>',stop_drive);b.bind('<Leave>',stop_drive)
-    def key_press(event):
-        if event.widget.winfo_class() in ('Entry','TEntry','TCombobox','Text'):return
-        v,w={'w':(linear_speed.get(),0.),'s':(-linear_speed.get(),0.),'a':(0.,turn_speed.get()),'d':(0.,-turn_speed.get())}.get(event.keysym.lower(),(0.,0.))
-        press_drive(v,w)
-    root.bind('<KeyPress>',key_press);root.bind('<KeyRelease>',stop_drive);root.bind('<FocusOut>',stop_drive)
     mode_text=tk.StringVar(value='Chế độ: chờ phiên làm việc')
     ttk.Label(body,textvariable=mode_text).pack(pady=3)
     def on_mode(m):
@@ -176,59 +140,12 @@ def main():
         current['mode']=m.data;mode_text.set('Chế độ: '+dict(manual='THỦ CÔNG',auto='QUÉT TỰ ĐỘNG',stop='DỪNG',navigation='ĐIỀU HƯỚNG').get(m.data,m.data))
     node.create_subscription(String,'/mapping/mode',on_mode,QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL))
 
-    map_state=tk.StringVar(value='Đang chờ map…')
-    ttk.Label(map_tab,textvariable=map_state,font=('',13)).pack(pady=12)
-    ttk.Label(map_tab,text='1. Quét tự động hoặc điều khiển tay → DỪNG QUÉT → lưu map.\n2. Sau khi lưu map, đặt tên cho vị trí xe hoặc chọn điểm trên RViz.',wraplength=820).pack(pady=8)
-    map_name=tk.StringVar(value='phòng lab mới')
-    map_row=ttk.LabelFrame(map_tab,text='Lưu bản đồ đang quét');map_row.pack(fill='x',padx=16,pady=8)
-    ttk.Entry(map_row,textvariable=map_name,width=42).pack(side='left',padx=8,pady=8)
-    ttk.Button(map_row,text='LƯU MAP',command=lambda:voice_pub.publish(String(data='Lưu bản đồ '+map_name.get().strip()))).pack(side='left',padx=8)
-    point_row=ttk.LabelFrame(map_tab,text='Đặt địa điểm tùy ý');point_row.pack(fill='x',padx=16,pady=8)
-    place_name=tk.StringVar();ttk.Entry(point_row,textvariable=place_name,width=45).pack(pady=8)
-    ttk.Label(point_row,text='Nhập tên địa điểm. Điểm chọn phải ở vùng trắng, đủ xa tường/vật cản.',wraplength=790).pack(pady=4)
-    place_buttons=ttk.Frame(point_row);place_buttons.pack(pady=8)
-    current_place=ttk.Button(place_buttons,text='LƯU VỊ TRÍ XE',state='disabled',command=lambda:voice_pub.publish(String(data='Lưu địa điểm '+place_name.get().strip())))
-    current_place.pack(side='left',padx=5)
-    selected_place=ttk.Button(place_buttons,text='LƯU ĐIỂM ĐÃ CHỌN',state='disabled',command=lambda:decision_pub.publish(String(data=json.dumps(dict(action='prepare_selected_place',name=place_name.get().strip())))))
-    selected_place.pack(side='left',padx=5)
-    ttk.Label(point_row,text='Chọn điểm: bấm Publish Point trên RViz rồi click vị trí muốn lưu.\nChọn điểm chỉ đánh dấu, không làm robot chạy.',wraplength=790).pack(pady=5)
-    map_prompt=tk.StringVar(value='Chỉ xác nhận khi lưu map hoặc địa điểm.')
-    ttk.Label(map_tab,textvariable=map_prompt,wraplength=820).pack(pady=8)
-    map_confirm=ttk.Button(map_tab,text='XÁC NHẬN LƯU',state='disabled',command=lambda:decision('confirm_save'));map_confirm.pack(pady=4)
-    choices=ttk.Combobox(map_tab,state='readonly',width=55);choices.pack(pady=10)
-    saved_actions=ttk.Frame(map_tab);saved_actions.pack(pady=6)
-    go_place=ttk.Button(saved_actions,text='ĐI ĐẾN ĐỊA ĐIỂM ĐÃ CHỌN',state='disabled',command=lambda:voice_pub.publish(String(data='Đi đến '+choices.get())))
-    go_place.pack(side='left',padx=5)
-    move_place=ttk.Button(saved_actions,text='DỜI ĐỊA ĐIỂM ĐÃ CHỌN',state='disabled',
-                          command=lambda:decision_pub.publish(String(data=json.dumps(
-                              dict(action='prepare_move_place',name=choices.get())))))
-    move_place.pack(side='left',padx=5)
-    delete_place=ttk.Button(saved_actions,text='XÓA ĐỊA ĐIỂM ĐÃ CHỌN',state='disabled',command=lambda:voice_pub.publish(String(data='Xóa địa điểm '+choices.get())))
-    delete_place.pack(side='left',padx=5)
-    def on_catalog(m):
-        try:
-            d=json.loads(m.data);current['mapping_session']=d['mapping_session']
-            map_state.set('ĐANG QUÉT MAP' if d['mapping_session'] else 'MAP ĐÃ LƯU — có thể dạy địa điểm và điều hướng')
-            names=[r['name'] for r in d['places']];choices['values']=names
-            if names and choices.get() not in names:choices.set(names[0])
-            elif not names:choices.set('')
-            enabled='normal' if not d['mapping_session'] and d.get('ready_to_save',False) else 'disabled'
-            current_place.config(state=enabled);selected_place.config(state=enabled)
-            for button in (go_place,move_place,delete_place):
-                button.config(state=enabled if names else 'disabled')
-            mode_buttons['auto'].config(state='normal' if d['mapping_session'] else 'disabled')
-            mode_buttons['stop'].config(state='normal' if d['mapping_session'] else 'disabled')
-        except (ValueError,KeyError):pass
-    node.create_subscription(String,'/hri/catalog',on_catalog,QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL))
-
     def on_status(msg):
         try:
             data=json.loads(msg.data)
-            if data.get('prompt') or data.get('reason'):map_prompt.set(data.get('prompt',data.get('reason','')))
             if data['state']=='awaiting_save_confirmation':
                 label='XÁC NHẬN XÓA' if data.get('operation')=='delete_place' else 'XÁC NHẬN LƯU'
-                map_confirm.config(state='normal',text=label);confirm.config(text=label)
-            elif data['state'] in ('saved','saving','save_failed','save_expired','cancelled','idle'):map_confirm.config(state='disabled')
+                confirm.config(text=label)
             current['needs_answer']=data['state'] in ('clarify','conflict')
             labels={'ready':'Sẵn sàng','accepted':'Đã nhận lệnh','gesture_command':'Đã nhận cử chỉ',
                     'navigating':'Đang di chuyển','arrived':'Đã đến đích',
@@ -289,7 +206,7 @@ def main():
             stage=item.get('stage')
             if stage in ('speech','transcribing','listening','error','done'):listening_pub.publish(String(data=stage))
             if stage=='loading':recording.set('Đang tải nhận dạng tiếng Việt…')
-            elif stage=='listening':recording.set('MICRO ĐANG NGHE — nói “Đi đến bàn số 1 / 2 / 3” hoặc “Dừng lại”')
+            elif stage=='listening':recording.set('MICRO ĐANG NGHE — nói lệnh của bạn')
             elif stage=='speech':recording.set('Đang nghe bạn nói…')
             elif stage=='transcribing':recording.set('Đang hiểu lệnh · micro vẫn nghe')
             elif stage in ('transcript','context_transcript'):
@@ -304,7 +221,7 @@ def main():
                 if noisy.get() and not clean.startswith('robot ') and not is_stop:
                     recording.set('Chế độ phòng ồn: hãy gọi Robot trước lệnh.');continue
                 voice_pub.publish(String(data=item['text']))
-                recording.set('Đã gửi lệnh. Đến nơi tự hoàn thành; chỉ xác nhận khi lưu map / địa điểm.')
+                recording.set('Đã gửi lệnh.')
             elif stage=='error':recording.set('Lỗi: '+item['message'])
             elif stage=='done':
                 current['enabled']=False;current['worker']=None;talk.config(text='BẬT MICRO')
